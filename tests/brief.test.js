@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateBrief,formatBrief,matchesCategory} from "../src/brief.js";
+const sample={client:"Jane Doe",email:"jane@example.test",service:"website",budget:"3k-10k",details:"A clear website for a small design team."};
+test("valid brief and whitespace normalization",()=>{const r=validateBrief({...sample,client:"  Jane Doe  "});assert.equal(r.valid,true);assert.equal(r.values.client,"Jane Doe");});
+test("all mandatory fields",()=>{const r=validateBrief({});assert.equal(r.valid,false);assert.deepEqual(Object.keys(r.errors),["client","email","service","budget","details"]);});
+test("invalid email",()=>{for(const email of ["no-address","a@b","a b@c.test","a@@b.test"])assert.equal(validateBrief({...sample,email}).valid,false);});
+test("allowed choices only",()=>{for(const field of ["service","budget"])for(const value of ["__proto__","constructor","unknown"])assert.equal(validateBrief({...sample,[field]:value}).valid,false);});
+test("length boundaries",()=>{assert.equal(validateBrief({...sample,details:"x".repeat(19)}).valid,false);assert.equal(validateBrief({...sample,details:"x".repeat(20)}).valid,true);assert.equal(validateBrief({...sample,details:"x".repeat(2000)}).valid,true);assert.equal(validateBrief({...sample,details:"x".repeat(2001)}).valid,false);assert.equal(validateBrief({...sample,client:"x".repeat(101)}).valid,false);});
+test("reject header injection in name",()=>assert.equal(validateBrief({...sample,client:"Jane\nEmail: other"}).valid,false));
+test("format human readable brief",()=>{const result=formatBrief(sample);assert.match(result,/Name: Jane Doe/);assert.match(result,/Service: Website/);assert.match(result,/Budget: \$3,000–\$10,000/);assert.match(result,/No data was submitted/);assert.ok(result.includes(sample.details));});
+test("cannot format invalid data",()=>assert.throws(()=>formatBrief({}),TypeError));
+test("filter all and category matches",()=>{assert.equal(matchesCategory("web","all"),true);assert.equal(matchesCategory("product","product"),true);assert.equal(matchesCategory("web","product"),false);});
